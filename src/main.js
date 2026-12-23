@@ -17,7 +17,7 @@ app.goto = (i, force) => { if (app.city === i && !force) return; app.city = i; s
 app.relook = () => { stage.setLook(lookFor(CITIES[app.city])); if (!table.game) app.showpiece(); };
 app.showpiece = () => { table.fill("eight"); stage.setBalls(table.world, setFor(CITIES[app.city])); };
 app.useCue = (c = myCue()) => { stage.setCue(c); table.cue = c; };
-app.settings = () => { const s = save.set; table.sens = s.sens; table.guide = s.guide; audio.setSfx(s.sound); audio.setMusic(s.music); audio.haptic = s.haptic; document.documentElement.classList.toggle("still", !s.motion); };
+app.settings = () => { const s = save.set; table.sens = s.sens; table.guide = s.guide; audio.setSfx(s.sound); audio.setMusic(s.music); audio.haptic = s.haptic; stage.fx.on = s.motion; document.documentElement.classList.toggle("still", !s.motion); };
 app.settings(); table.view = save.seen.view ?? (innerHeight > innerWidth ? "top" : "cue");
 
 const fit = () => stage.resize(innerWidth, innerHeight); addEventListener("resize", fit); fit();
@@ -27,7 +27,7 @@ addEventListener("pointerdown", () => audio.unlock(), { capture: true }); addEve
 document.addEventListener("visibilitychange", () => { audio.pause(document.hidden); last = 0; if (document.hidden && table.game && !popOpen() && !table.rp) app.ui.pause(); });
 
 let last = 0, ticked = 0; const step = (dt) => { hud.tickHold(); table.update(dt); };
-function frame(now) { requestAnimationFrame(frame); const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; const raw = last ? (now - last) / 1000 : 0.016; last = now; step(dt); stage.render(); stage.watch(raw); if ((ticked += dt) > 30) { ticked = 0; save.stats.minutes += 0.5; commit(); } }
+function frame(now) { requestAnimationFrame(frame); const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; const raw = last ? (now - last) / 1000 : 0.016; last = now; step(dt); stage.render(dt); stage.watch(raw); if ((ticked += dt) > 30) { ticked = 0; save.stats.minutes += 0.5; commit(); } }
 app.ui.home(); app.ui.newDay(today()); requestAnimationFrame((t) => { frame(t); $("#veil").classList.add("off"); });
 // Test hook for the automatic checks (only when the page is opened with #test).
 if (location.hash === "#test") window.VB = { app, table, stage, save, step };
