@@ -3,3 +3,5 @@ dist*
 itch-upload
 tools/out
 .vercel
+
+.vercel
