@@ -1,0 +1,5 @@
+node_modules
+dist*
+itch-upload
+tools/out
+.vercel

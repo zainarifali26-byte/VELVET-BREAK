@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Velvet Break: 3D Pool, Offline and Fair</title>
+    <meta name="description" content="A 3D pool game with a 12 city World Tour, 240 trick shots, cups and 50 cues. Plays offline, with no ads and nothing to buy with real money." />
+    <meta name="theme-color" content="#0b0d10" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:title" content="Velvet Break: 3D Pool" />
+    <meta property="og:description" content="12 cities, 240 trick shots, 50 cues. Offline, fair, no ads." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://velvet-break.vercel.app/" />
+    <meta property="og:image" content="https://velvet-break.vercel.app/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://velvet-break.vercel.app/" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <h1 class="sr">Velvet Break, a 3D pool game</h1>
+    <canvas id="stage" aria-label="The pool table. Drag to aim." tabindex="-1"></canvas>
+    <div id="hud" hidden></div>
+    <main id="ui"></main>
+    <div id="pop"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="veil" aria-hidden="true"></div>
+    <noscript>Velvet Break needs JavaScript to run.</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

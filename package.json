@@ -1,0 +1,21 @@
+{
+  "name": "velvet-break",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:itch": "vite build --mode itch",
+    "preview": "vite preview",
+    "test": "node tools/phys-test.mjs && node tools/match-test.mjs eight 4 0.3 0.9"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/federo": "^5.3.1",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6"
+  }
+}

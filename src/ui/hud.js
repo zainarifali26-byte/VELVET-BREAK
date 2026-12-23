@@ -1,0 +1,74 @@
+// Everything on screen while you play: the scoreboard, power slider, spin, fine aim and the messages.
+import { $, esc, icon, ball, face, toast, pop, closePop, popOpen } from "./dom.js";
+import { groupOf } from "../sim/rules.js";
+import { MODE } from "../data/career.js";
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export class Hud {
+  constructor(stage, audio, on) { Object.assign(this, { stage, audio, on, el: $("#hud") }); this.said = 0; }
+  bind(table, save) { this.table = table; this.save = save; }
+  open(html = "") {
+    this.el.hidden = false; this.el.className = this.save.set.lefty ? "lefty" : "";
+    this.el.innerHTML = `<button class="hb" id="hMenu" aria-label="Pause">${icon("menu")}</button><button class="hb" id="hView" aria-label="Change the view">${icon("top")}</button><div class="board" id="board">${html}</div>
+      <div id="power" data-grab role="slider" aria-label="Shot power" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><i>0</i><span>Pull down,<br>let go</span></div>
+      <button class="hb" id="spin" aria-label="Spin on the cue ball"><i></i></button><div id="fine" data-grab role="slider" aria-label="Fine aim" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0" tabindex="0"><i></i></div><div class="dock" id="dock"></div><div id="say"></div>`;
+    $("#hMenu").onclick = () => this.on.pause(); $("#hView").onclick = () => this.flip(); $("#spin").onclick = () => this.spinPad(); this.bindPower(); this.bindFine(); this.viewIcon();
+  }
+  close() { this.el.hidden = true; this.el.innerHTML = ""; }
+  busy(on) { this.el.classList.toggle("busy", on); }
+  // ---------- tools
+  flip() { const t = this.table; if (t.state === "place") return; t.view = t.view === "top" ? "cue" : "top"; t.lastA = null; this.save.seen.view = t.view; this.audio.tap(); this.viewIcon(); }
+  viewIcon() { const b = $("#hView"); if (b) { b.innerHTML = icon(this.table.view === "top" ? "eye" : "top"); b.setAttribute("aria-label", this.table.view === "top" ? "Look along the cue" : "Look from above"); } }
+  setPower(p, back) { const t = this.table, el = $("#power"); if (!el) return; t.power = clamp(p, 0, 1); const h = el.clientHeight - 58; el.style.setProperty("--p", t.power); el.style.setProperty("--y", `${t.power * h}px`); el.classList.toggle("back", !!back); el.firstElementChild.textContent = Math.round(t.power * 100); el.setAttribute("aria-valuenow", Math.round(t.power * 100)); }
+  bindPower() {
+    const el = $("#power"); let y0 = null, last = 0; const get = (e) => { const h = el.clientHeight - 58; return (e.clientY - y0) / h; };
+    el.addEventListener("pointerdown", (e) => { if (this.table.state === "place") this.table.donePlace(); if (this.table.state !== "aim") return; el.setPointerCapture(e.pointerId); y0 = e.clientY; this.setPower(0); });
+    el.addEventListener("pointermove", (e) => { if (y0 === null) return; this.setPower(get(e)); const k = Math.floor(this.table.power * 20); if (k !== last) { last = k; this.audio.tick(); this.audio.buzz(4); } });
+    const up = (e) => { if (y0 === null) return; y0 = null; if (e.type === "pointercancel" || !this.table.shoot()) this.setPower(0, true); else this.setPower(0, true); }; el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  }
+  bindFine() { const el = $("#fine"); let x = null, o = 0; el.addEventListener("pointerdown", (e) => { x = e.clientX; el.setPointerCapture(e.pointerId); }); el.addEventListener("pointermove", (e) => { if (x === null) return; const d = e.clientX - x; x = e.clientX; this.table.want = null; this.table.fine(d * 0.0007); o = (o + d) % 10; el.firstElementChild.style.setProperty("--o", `${o}px`); }); const up = () => (x = null); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("keydown", (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { this.table.fine(d * 0.002); e.preventDefault(); e.stopPropagation(); } }); }
+  showSpin() { const t = this.table, m = 0.55 + 0.045 * t.cue.spin, el = $("#spin i"); if (el) { el.style.setProperty("--x", t.side / m); el.style.setProperty("--y", t.top / m); } }
+  spinPad() {
+    const t = this.table; if (t.state !== "aim") return; const m = 0.55 + 0.045 * t.cue.spin; let x = t.side / m, y = t.top / m; t.paused = true; const end = () => { t.paused = false; t.spin(x, y); this.showSpin(); closePop(); };
+    pop(`<div class="spinpad"><h2>Where to hit</h2><div class="big-ball" id="bb" tabindex="0" role="application" aria-label="Cue ball. Use the arrow keys to move the hit point."><i></i></div><p class="note" id="sw"></p><div class="btns" style="width:100%"><button class="btn line" data-do="mid">Centre</button><button class="btn go" data-do="ok" data-first>Done</button></div></div>`, { ok: end, mid: () => set(0, 0) }, { label: "Spin", esc: end });
+    const b = $("#bb"); const words = () => { const v = y > 0.25 ? "Follow: the cue ball rolls on" : y < -0.25 ? "Draw: the cue ball comes back" : "Stop shot height", h = x > 0.25 ? ", right side" : x < -0.25 ? ", left side" : ""; $("#sw").textContent = v + h; };
+    const set = (a, c) => { const r = Math.hypot(a, c); if (r > 1) { a /= r; c /= r; } x = a; y = c; b.style.setProperty("--x", x); b.style.setProperty("--y", y); b.firstElementChild.style.setProperty("--x", x); b.firstElementChild.style.setProperty("--y", y); words(); }; set(x, y);
+    let on = false; const at = (e) => { const r = b.getBoundingClientRect(); set(((e.clientX - r.left) / r.width - 0.5) * 2.35, -((e.clientY - r.top) / r.height - 0.5) * 2.35); }; b.addEventListener("pointerdown", (e) => { on = true; b.setPointerCapture(e.pointerId); at(e); }); b.addEventListener("pointermove", (e) => on && at(e)); b.addEventListener("pointerup", () => (on = false)); b.addEventListener("keydown", (e) => { const d = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key]; if (d) { e.preventDefault(); set(x + d[0], y + d[1]); } });
+  }
+  // ---------- messages
+  say(big, small = "", bad = false, ms = 1500) { const el = $("#say"); if (!el) return; el.innerHTML = `<div class="say ${bad ? "bad" : ""}">${esc(big)}${small ? `<small>${esc(small)}</small>` : ""}</div>`; const d = el.firstElementChild, still = !this.save.set.motion; if (!still) d.animate([{ transform: "translate(-50%,14px) scale(.94)", opacity: 0 }, { transform: "translate(-50%,0)", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" }); const id = ++this.said; setTimeout(() => { if (id !== this.said || !d.isConnected) return; if (still) return d.remove(); d.animate([{ opacity: 1 }, { opacity: 0, transform: "translate(-50%,-10px)" }], { duration: 180, easing: "cubic-bezier(.55,0,1,.45)" }).onfinish = () => d.remove(); }, ms); }
+  toast(t) { toast(t); }
+  dock(html, acts) { const d = $("#dock"); if (!d) return; d.innerHTML = html; d.onclick = (e) => { const b = e.target.closest("[data-do]"); if (b) acts[b.dataset.do]?.(); }; $("#fine").hidden = !!html; }
+  // ---------- a match
+  board(t) {
+    const g = t.game, r = t.ref, w = t.world; if (g.kind !== "match") return; const side = (p) => { const q = g.players[p]; let tray = ""; if (g.mode === "nine") tray = (p ? [6, 7, 8, 9] : [1, 2, 3, 4, 5]).map((i) => ball(i, !w.get(i).in, t.set)).join(""); else if (r.group[p]) { const ids = r.group[p] === "solid" ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15]; tray = ids.map((i) => ball(i, !w.get(i).in, t.set)).join("") + (ids.every((i) => !w.get(i).in) ? ball(8, false, t.set) : ""); } else tray = `<small>${g.mode === "eight" ? "Open table" : ""}</small>`; return `<div class="side ${p ? "r" : ""} ${r.turn === p ? "on" : ""}" id="side${p}">${face(q.name, q.img)}<b>${esc(q.name)}</b><div class="tray ${g.mode === "nine" ? "nine" : ""}">${tray}</div></div>`; };
+    const el = $("#board"); if (!el) return; el.className = "board"; el.innerHTML = side(0) + `<div class="mid">${g.score[0]} : ${g.score[1]}<small>${MODE[g.mode]}${g.raceTo > 1 ? `, first to ${g.raceTo}` : ""}</small></div>` + side(1); this.boardT = t;
+  }
+  turn(t, first) { this.board(t); this.busy(!t.me()); this.showSpin(); const g = t.game, p = g.players[t.ref.turn]; if (first) this.say(`${p.name === "You" ? "You break" : `${p.name} breaks`}`, g.raceTo > 1 ? `Rack ${g.rack}` : MODE[g.mode], false, 1300); else if (g.players[0].human && g.players[1].human) this.say(`${p.name}, your shot`, "", false, 900); }
+  place(hand) { this.busy(false); this.setPower(0); this.dock(`<button class="btn go" data-do="ok">Place it here</button>`, { ok: () => { this.audio.tap(); this.table.donePlace(); } }); if (!this.table.ref?.breaking || this.table.game.kind !== "match") toast(hand === "kitchen" ? "Drag the cue ball behind the line" : "Ball in hand: drag the cue ball"); }
+  aim(t) { this.busy(false); this.dock("", {}); this.setPower(0, true); this.showSpin(); this.viewIcon(); if (t.game?.kind === "practice") this.practice(t); t.lastA = null; }
+  shot() { this.busy(true); this.dock("", {}); }
+  clock(left, all) { const s = $("#side0.on, #side1.on"); if (s) { s.style.setProperty("--clock", clamp(left / all, 0, 1)); s.classList.toggle("hurry", left < 5); } }
+  potted(id, t) { const b = this.el.querySelector(`[data-ball="${id}"]`); if (b) b.classList.add("off"); this.on.pot?.(id, t); }
+  result(o) { const { R, fancy, wasBreak, visit, p, table } = o, who = table.game.players[p].name; this.board(table); this.on.result(o); if (R.foul) return this.say("Foul", `${R.foul}${R.win === null ? `. Ball in hand for ${table.game.players[1 - p].name === "You" ? "you" : table.game.players[1 - p].name}` : ""}`, true, 1700); if (R.win !== null) return; if (R.assigned) return this.say(R.assigned === "solid" ? "Solids" : "Stripes", `${who === "You" ? "You are" : `${who} is`} on the ${R.assigned === "solid" ? "full colours, 1 to 7" : "stripes, 9 to 15"}`); if (fancy.some((f) => f.bank)) this.say("Bank shot!"); else if (fancy.some((f) => f.combo)) this.say("Combination!"); else if (wasBreak && R.pots.length > 1) this.say("What a break!", `${R.pots.length} balls down`); else if (R.pots.length > 1) this.say("Two in one!"); else if (visit === 4) this.say("Four in a row"); else if (visit === 6) this.say("Unstoppable"); }
+  rackEnd(o) { this.on.rackEnd(o); }
+  // ---------- trick shots, sprint, practice
+  solo(text, mid, sub) { const el = $("#board"); if (!el) return; el.className = "board solo"; el.innerHTML = `<p>${text}</p><div class="mid"><span id="soloN">${mid}</span><small>${sub}</small></div>`; }
+  puzzle(g) { this.busy(false); this.setPower(0); this.dock("", {}); this.solo(`<b>${esc(g.title)}</b><br>${esc(g.goal)}`, g.left, g.left === 1 ? "shot" : "shots"); }
+  puzzleDone(g) { this.on.puzzleDone(g); } puzzleFail(w, g) { this.on.puzzleFail(w, g); }
+  sprint(g, r) { this.solo(`<b id="spP">${g.points}</b> points${g.chain > 1 ? `, ×${Math.min(5, g.chain)} chain` : ""}<br>Pot anything, in any order`, Math.ceil(g.time), "seconds"); if (r?.add) this.say(`+${r.add}`, r.fancy.some((f) => f.bank) ? "Bank shot" : r.fancy.some((f) => f.combo) ? "Combination" : "", false, 800); else if (r?.down) this.say("−8 seconds", "The cue ball went down", true, 1100); }
+  time(s) { const e = $("#soloN"); if (e) e.textContent = Math.max(0, Math.ceil(s)); }
+  sprintEnd(g) { this.on.sprintEnd(g); }
+  practice(t) { this.solo("<b>Practice table</b><br>No rules, no rush", t.world.balls.filter((b) => b.in && b.id).length, "balls left"); }
+  replay(on) { this.busy(on); this.el.querySelector("#rpT")?.remove(); if (on) { const b = document.createElement("button"); b.id = "rpT"; b.className = "btn"; b.style.cssText = "position:absolute;left:50%;bottom:calc(var(--sb) + 18px);transform:translateX(-50%)"; b.textContent = "Skip replay"; b.onclick = () => this.table.endReplay(); this.el.append(b); $("#board").hidden = true; } else if ($("#board")) $("#board").hidden = false; }
+  // ---------- touch, mouse and keys on the table itself
+  listen(canvas) {
+    let id = null, x = 0, y = 0, moved = 0, held = null, t0 = 0; const T = () => this.table, live = () => T().game && !T().paused && !popOpen();
+    canvas.addEventListener("pointerdown", (e) => { this.audio.unlock(); if (!live() || id !== null) return; id = e.pointerId; canvas.setPointerCapture(id); x = e.clientX; y = e.clientY; moved = 0; t0 = performance.now(); T().lastA = null; T().want = null; if (T().state === "place") { const p = this.stage.pick(x, y), c = T().world.get(0); held = p ? { dx: c.x - p.x, dz: c.z - p.z } : null; if (held && Math.hypot(held.dx, held.dz) > 0.16) { held = { dx: 0, dz: 0 }; T().move(p.x, p.z); } } if (T().state === "roll" && T().rp) T().endReplay(); });
+    canvas.addEventListener("pointermove", (e) => { if (e.pointerId !== id) return; const dx = e.clientX - x, dy = e.clientY - y; x = e.clientX; y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); const p = this.stage.pick(x, y); if (T().state === "place") { if (p && held) T().move(p.x + held.dx, p.z + held.dz); } else T().drag(dx, dy, p?.x, p?.z); });
+    const up = (e) => { if (e.pointerId !== id) return; id = null; if (e.type === "pointerup" && moved < 8 && performance.now() - t0 < 400 && T().state === "aim") { const p = this.stage.pick(e.clientX, e.clientY); if (p) T().point(p.x, p.z); } }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+    canvas.addEventListener("wheel", (e) => { if (!live()) return; e.preventDefault(); T().want = null; T().fine(Math.sign(e.deltaY) * 0.0022); }, { passive: false });
+    let hold = 0; addEventListener("keydown", (e) => { if (!live() || e.target.closest?.("input")) return; const k = e.key, t = T(), f = e.shiftKey ? 0.0015 : 0.012; if (k === "Escape") return this.on.pause(); if (k === "v" || k === "V") return this.flip(); if (k === "s" || k === "S") return this.spinPad(); if (t.state === "place") { const c = t.world.get(0), d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k]; if (d) { e.preventDefault(); t.move(c.x + d[0] * 0.02, c.z + d[1] * 0.02); } else if (k === "Enter" && e.target === document.body) t.donePlace(); return; } if (k === "ArrowLeft") { t.want = null; t.fine(-f); e.preventDefault(); } else if (k === "ArrowRight") { t.want = null; t.fine(f); e.preventDefault(); } else if (k === "ArrowUp" || k === "ArrowDown") { this.setPower(t.power + (k === "ArrowUp" ? 0.03 : -0.03)); e.preventDefault(); } else if (k === " " && !e.target.closest?.("button")) { e.preventDefault(); if (e.repeat) return; if (t.power > 0.03) { if (t.shoot()) this.setPower(0, true); } else if (t.state === "aim" && t.me()) hold = performance.now(); } });
+    addEventListener("keyup", (e) => { if (e.key === " " && hold) { hold = 0; if (T().shoot()) this.setPower(0, true); } }); this.tickHold = () => { if (hold && T().state === "aim") this.setPower(clamp((performance.now() - hold) / 1500, 0, 1)); };
+  }
+}
